@@ -1,17 +1,22 @@
-- type: custom:denon-controls
-  entity: media_player.denon_avr
-  title: Denon AVR
-  layout: summary
-  grid_options:
-    columns: 12
-    rows: auto
-- type: shortcut
-  label: Audio & remote
-  icon: mdi:chevron-right
-  color: deep-orange
-  tap_action:
-    action: navigate
-    navigation_path: denon
-  grid_options:
-    columns: 12
-    rows: 1
+type: vertical-stack
+grid_options:
+  columns: 12
+  rows: auto
+cards:
+  - type: custom:denon-controls
+    entity: media_player.denon_avr
+    title: Denon AVR
+    layout: summary
+    grid_options:
+      columns: 12
+      rows: auto
+  - type: shortcut
+    label: Audio & remote
+    icon: mdi:chevron-right
+    color: deep-orange
+    tap_action:
+      action: navigate
+      navigation_path: denon
+    grid_options:
+      columns: 12
+      rows: 1

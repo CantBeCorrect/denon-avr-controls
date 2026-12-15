@@ -1,0 +1,7 @@
+type: custom:denon-controls
+entity: media_player.denon_avr
+title: Denon AVR
+layout: full
+grid_options:
+  columns: full
+  rows: auto

@@ -47,22 +47,23 @@ If you used a YAML bass automation previously, disable it before enabling **Auto
 
 ## Add the dashboard
 
-Refresh the browser or reopen the companion app after pairing. For a single card, open **Edit dashboard → Add card → Manual**. Substitute the main-zone entity ID selected during setup.
+Refresh the browser after pairing. Replace `media_player.denon_avr` with your main-zone entity in every snippet. Choose the file for the editor you have open.
 
-```yaml
-type: custom:denon-controls
-entity: media_player.denon_avr
-layout: full
-title: Denon AVR
-```
+### Add to an existing dashboard
 
-For a summary with an **Audio & remote** shortcut, use both snippets in the same dashboard. Make a backup of your dashboard YAML before editing.
+1. **Create the destination first.** In Edit dashboard, add a new view. Open its pencil menu and select **⋮ → Edit in YAML**. Paste [denon-view.yaml](examples/denon-view.yaml) as the entire new view and save. This creates a hidden subview with path `denon`.
+2. **Add the summary to your home view.** In the section where it belongs, select **Add card → By card → Manual**. Paste [main-cards.yaml](examples/main-cards.yaml) as one card. The vertical stack contains a summary and an orange **Audio & remote** shortcut.
+3. Save, leave edit mode and tap the shortcut. Both views must be on the same dashboard. If `denon` is taken, change the destination's `path` and the shortcut's `navigation_path` together.
 
-1. In the dashboard raw configuration editor, append [the Denon subview](examples/denon-view.yaml) as a list item under `views:`. Add a dash before `title` and indent the remaining lines to match the surrounding views. Alternatively paste the file unchanged in the YAML editor for a new view.
-2. Append [the two main cards](examples/main-cards.yaml) under `cards:` in an existing section of the home view. The shortcut opens the relative path `denon`. If that path is already taken, change both the view path and the shortcut destination.
-3. Replace `media_player.denon_avr` in both snippets with the same main-zone entity. On older frontends without the shortcut card, use the [standard button fallback](docs/controls.md#navigation-fallback).
+### Other editor formats
 
-For a complete example that can be pasted into a **new, empty** dashboard, see [dashboard.yaml](examples/dashboard.yaml). Avoid overwriting an existing dashboard with this file.
+| If you want to… | Paste this file | Editor |
+| --- | --- | --- |
+| Add a complete summary **view** with the shortcut | [main-view.yaml](examples/main-view.yaml) | A new view → Edit in YAML |
+| Add the full remote directly as one card | [denon-card.yaml](examples/denon-card.yaml) | Add card → Manual |
+| Create a complete dashboard with both views | [dashboard.yaml](examples/dashboard.yaml) | New empty dashboard → Raw configuration editor |
+
+A view file replaces the whole view. To keep your existing layout, use the Manual card route above. If you see **No type provided**, check that you pasted a single object for that editor. A list beginning with `- type:` only belongs inside a `cards:` list. On older frontends without the shortcut card, use the [standard button fallback](docs/controls.md#navigation-fallback).
 
 The full view shows the remote beside the controls on wide screens. On a phone choose **Remote** in the tab strip. The compact card shows input, master volume, subwoofer trim and the scheduled profile. Screenshots use example data.
 
