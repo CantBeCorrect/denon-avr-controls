@@ -35,7 +35,7 @@ Adjust the subwoofer for late-night TV, bring dialogue forward, and use your pho
 
 ### Manual installation
 
-Download **denon_controls.zip** from [Releases](https://github.com/CantBeCorrect/denon-avr-controls/releases). Extract its contents into `/config/custom_components/denon_controls/`. Confirm the file `/config/custom_components/denon_controls/manifest.json` exists and restart Home Assistant. Alternatively copy that directory from the source tree.
+Open the [latest release](https://github.com/CantBeCorrect/denon-avr-controls/releases/latest) and download **Source code (zip)**. Unzip it and copy the entire `custom_components/denon_controls` folder into your Home Assistant `/config/custom_components/` directory. Confirm that `/config/custom_components/denon_controls/manifest.json` exists and restart Home Assistant.
 
 ### Pair a receiver
 
