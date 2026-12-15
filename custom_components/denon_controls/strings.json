@@ -1,0 +1,16 @@
+{
+  "title": "Denon AVR Controls",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Choose a Denon main zone",
+        "description": "Uses your existing Denon AVR Network Receivers connection. For live channel levels enable Use Telnet there. Automatic adjustments start disabled.",
+        "data": {"player": "Main zone"}
+      }
+    },
+    "abort": {
+      "no_receivers": "Add a main zone in Denon AVR Network Receivers first. Each receiver only needs one controls entry.",
+      "already_configured": "This receiver is already configured."
+    }
+  }
+}

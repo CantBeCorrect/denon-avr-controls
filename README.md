@@ -1,1 +1,95 @@
-# denon-avr-controls
+# Denon AVR Controls
+
+[![HACS custom repository](https://img.shields.io/badge/HACS-Custom-41BDF5)](https://www.hacs.xyz/docs/faq/custom_repositories/)
+[![Release](https://img.shields.io/github/v/release/CantBeCorrect/denon-avr-controls)](https://github.com/CantBeCorrect/denon-avr-controls/releases)
+[![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+Adjust the subwoofer for late-night TV, bring dialogue forward, and use your phone as a Denon remote. This local Home Assistant integration pairs with the built-in [Denon AVR Network Receivers](https://www.home-assistant.io/integrations/denonavr/) integration. It adds native entities, four editable profiles and a dashboard card. Your existing media player stays in place.
+
+**First release • X3800H is the reference model.** Tested in Home Assistant with simulated receiver traffic. Hardware coverage varies by receiver, firmware, sound mode, input format and speaker layout. Check each adjustment on your receiver before enabling a schedule.
+
+<p align="center">
+  <img src="docs/remote.png" width="32%" alt="Mobile remote with a directional pad and separate bass and master volume rockers">
+  <img src="docs/schedule.png" width="32%" alt="Independent day and night profile choices with weekday and weekend times">
+</p>
+
+[Full desktop view](docs/controls.png) · [Compact card](docs/summary.png) · [Dashboard examples](examples) · [Controls and troubleshooting](docs/controls.md)
+
+## Before you install
+
+- Home Assistant Core 2026.6 or later. The test matrix covers 2026.6.0 and 2026.12.2.
+- Add the receiver in **Settings → Devices & services → Denon AVR Network Receivers**. Verify that the main-zone media player works.
+- For live feedback, choose **Configure → Use Telnet** on that integration. The companion shares the existing connection. Some models allow only one Telnet client. Keep the receiver on your trusted LAN.
+- HACS is optional. The card comes with the integration and uses no other custom cards.
+
+## Install
+
+[![Open the HACS repository dialog](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=CantBeCorrect&repository=denon-avr-controls&category=integration)
+
+### HACS custom repository
+
+1. In HACS, open **⋮ → Custom repositories**.
+2. Enter `https://github.com/CantBeCorrect/denon-avr-controls` and choose **Integration**.
+3. Add it, search for **Denon AVR Controls** and select **Download**.
+4. Restart Home Assistant.
+
+### Manual installation
+
+Download **denon_controls.zip** from [Releases](https://github.com/CantBeCorrect/denon-avr-controls/releases). Extract its contents into `/config/custom_components/denon_controls/`. Confirm the file `/config/custom_components/denon_controls/manifest.json` exists and restart Home Assistant. Alternatively copy that directory from the source tree.
+
+### Pair a receiver
+
+[![Add integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=denon_controls)
+
+In **Settings → Devices & services → Add integration**, choose **Denon AVR Controls**. Select the main zone you use for TV. Repeat for other receivers if needed. No IP address or second login is required.
+
+If you used a YAML bass automation previously, disable it before enabling **Automatic profiles**. Copy your times and preferred offsets, then update any references to the old helpers or buttons. Removing the old package is optional.
+
+## Add the dashboard
+
+Refresh the browser or reopen the companion app after pairing. For a single card, open **Edit dashboard → Add card → Manual**. Substitute the main-zone entity ID selected during setup.
+
+```yaml
+type: custom:denon-controls
+entity: media_player.denon_avr
+layout: full
+title: Denon AVR
+```
+
+For a summary with an **Audio & remote** shortcut, use both snippets in the same dashboard. Make a backup of your dashboard YAML before editing.
+
+1. In the dashboard raw configuration editor, append [the Denon subview](examples/denon-view.yaml) as a list item under `views:`. Add a dash before `title` and indent the remaining lines to match the surrounding views. Alternatively paste the file unchanged in the YAML editor for a new view.
+2. Append [the two main cards](examples/main-cards.yaml) under `cards:` in an existing section of the home view. The shortcut opens the relative path `denon`. If that path is already taken, change both the view path and the shortcut destination.
+3. Replace `media_player.denon_avr` in both snippets with the same main-zone entity. On older frontends without the shortcut card, use the [standard button fallback](docs/controls.md#navigation-fallback).
+
+For a complete example that can be pasted into a **new, empty** dashboard, see [dashboard.yaml](examples/dashboard.yaml). Avoid overwriting an existing dashboard with this file.
+
+The full view shows the remote beside the controls on wide screens. On a phone choose **Remote** in the tab strip. The compact card shows input, master volume, subwoofer trim and the scheduled profile. Screenshots use example data.
+
+## Try a night profile
+
+1. With the AVR on, open **Sound**. Note the subwoofer trim and try **−3 dB**. Verify it under **Option → Channel Level Adjust** for the selected input. These values are absolute channel adjustments. Setting 0 dB clears that adjustment.
+2. Under **Profiles**, open **Night**. Its default changes only the first subwoofer. Leave other fields at **Keep** to preserve their current values. Select **Apply Night** to try it immediately.
+3. Set up **Normal** with the values you want during the day. If you choose **Light** for Dynamic Volume in Night, set it to **Off** in Normal to switch it back. Keep carries the existing value forward.
+4. Under **Schedule**, review the times, then enable **Automatic profiles**. Enabling it with the receiver on applies the current profile.
+
+| Default | Monday–Friday | Saturday–Sunday |
+| --- | --- | --- |
+| Normal · subwoofer 0 dB | 09:00–22:00 | 09:30–22:30 |
+| Night · subwoofer −6 dB | Other hours | Other hours |
+
+Automatic profiles start **off**. Schedule and profile edits persist across restarts. A manual adjustment lasts until the next schedule trigger. The schedule never powers on the receiver and does not change master volume. Quick Select can recall a stored volume and source, so the remote asks for confirmation.
+
+## Feedback and limits
+
+**Live** means the shared Telnet connection is available. An asterisk marks a requested change awaiting receiver feedback. A dash means there is no value to show. In **Send only** mode commands use the Denon HTTP endpoint and may remain unconfirmed. Verify important changes on the AVR. The schedule label indicates the profile due now, even if you have made a manual adjustment.
+
+The integration does not record audio or measure room loudness. It does not open a second Telnet connection, require a cloud account or send analytics. It relies on the built-in integration's receiver object, which can change across Home Assistant releases.
+
+## Updates, removal and support
+
+Use HACS to update, restart Home Assistant and refresh the browser. For manual updates replace the component directory. To remove it, turn off scheduling, set your preferred receiver values, remove the dashboard cards and the **Denon AVR Controls** entry, uninstall the files and restart. Changes already sent to the receiver stay in effect.
+
+[Open an issue](https://github.com/CantBeCorrect/denon-avr-controls/issues) with your model, firmware, Home Assistant version, sound mode, input format, feedback mode and steps to reproduce. Redact network addresses, serial numbers, tokens and personal names.
+
+MIT licensed. Independent community project. Denon and Audyssey are trademarks of their respective owners.
