@@ -6,11 +6,13 @@
 | --- | --- |
 | Compact card | VOL/SUB selector and −/+ buttons on the left, mute on the right. Controls are disabled in standby |
 | Remote | Power, Quick Select 1–4, Info, Option, Setup, directional pad, OK, Back, Levels, Exit, mute, display cycle, bass, center and master volume |
-| Sound | Source and sound mode from the main player, subwoofer steps and presets, center level, dialogue enhancer, dynamic compression, Dynamic Volume, Dynamic EQ, reference offset, LFC, containment, Cinema EQ, center spread and loudness management |
+| Sound | On phones, master volume and mute. Source and sound mode from the main player, subwoofer steps and presets, center level, dialogue enhancer, dynamic compression, Dynamic Volume, Dynamic EQ, reference offset, LFC, containment, Cinema EQ, center spread and loudness management |
 | Speakers | Channel trims from −12 to +12 dB in half-decibel steps for fronts, center, wides, surrounds, surround backs, heights, overheads and up to four subwoofers |
 | Profiles | Normal, Movie, Night and Quiet night. Edit subwoofer 1, center, both side surrounds, dialogue enhancer, Dynamic Volume, compression, Dynamic EQ, LFC, containment and display |
 | Schedule | Enable, apply now, day and night profile choices and four independent local times |
 | System | HDMI monitor and audio destination, speaker preset, dimmer, Eco, sleep timer, lip sync steps and status refresh |
+
+On narrow screens, tap a sound or speaker group to expand it. Open groups stay open as the receiver reports changes. The Sound tab highlights the matching subwoofer preset, and the remote displays the current bass trim and volume between the rocker buttons. Under **Profiles**, select a profile to edit it or use **Apply** above the settings to send it immediately.
 
 The compact card starts in **VOL** mode. Tap the leftmost button to switch between master volume and first-subwoofer trim. The button and highlighted value show what −/+ will adjust. Switching modes alone leaves the receiver settings untouched. Mute always affects the main zone.
 
@@ -24,7 +26,7 @@ The **Auto** button in Sound applies the due profile once, even when automatic s
 
 The schedule runs in Home Assistant local time, with minute precision. Daytime starts at the configured start and ends just before the end time. The weekday or weekend table is selected by the current local date. An earlier end than start wraps around midnight. Identical times mean nighttime all day.
 
-The scheduler runs in Home Assistant even when the dashboard is closed. It checks the period each minute and when the main zone, input, integration or schedule changes. The schedule never turns the receiver on.
+The scheduler runs in Home Assistant even when the dashboard is closed. The companion starts watching the main zone during integration setup and uses the stock Denon connection as soon as it is ready. It can process a schedule transition while unrelated integrations are still loading. When Home Assistant finishes starting, the companion checks for missed changes without restarting the settling timer. It checks the period each minute and when the main zone, input, integration or schedule changes. The schedule never turns the receiver on.
 
 | Event | Automatic profiles enabled |
 | --- | --- |

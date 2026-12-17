@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4
+
+- Start controls and scheduling as soon as the linked Denon integration is ready. Home Assistant startup completion performs a final check without reapplying a handled profile.
+- Fit more of the full card on screen with a shorter desktop header, icon navigation and paired settings.
+- Add master volume and mute to Sound on phones. Expand individual sound and speaker groups on narrow screens.
+- Show levels on the remote rockers and highlight the matching subwoofer preset.
+- Move the profile action above the editor and show schedule times before the activity log.
+
 ## 0.2.3
 
 - Remove power from the compact card. Group VOL/SUB with the wider −/+ controls and give mute its own button on the right. The full remote retains power.

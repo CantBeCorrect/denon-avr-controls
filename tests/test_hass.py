@@ -101,10 +101,11 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
             entry = result["result"]
             assert entry.state == ce.ConfigEntryState.LOADED, entry.state
             hub = entry.runtime_data
-            assert not hub.schedule.started
-            await hass.async_start()
-            await hass.async_block_till_done()
-            assert hub.schedule.started
+            # Hold back startup completion as a slow unrelated integration would.
+            assert hass.state is core.CoreState.not_running
+            assert hub.schedule.started and hub.ready
+            assert len(receiver.callbacks) == 1
+            assert hub.timer
             ids = {
                 s.attributes["denon_control"]: s.entity_id
                 for s in hass.states.async_all()
@@ -166,6 +167,14 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
             await call("SW", "set_value", value=-3)
             assert value("schedule_status") == "Manual override"
             count = len(receiver.sent)
+            assert hass.state is core.CoreState.not_running
+            assert not hub.timer
+            await hass.async_start()
+            await hass.async_block_till_done()
+            assert value("schedule_status") == "Manual override"
+            assert not hub.timer and not hub.schedule.task
+            assert len(receiver.sent) == count
+            assert len(receiver.callbacks) == 1
             assert await hass.config_entries.async_reload(entry.entry_id)
             hub = entry.runtime_data
             assert hub.timer

@@ -88,7 +88,6 @@ class Schedule:
         self.retry_at = None
         self.observed = {}
         self.feedback = asyncio.Event()
-        self.startup_edit = None
 
     async def load(self):
         if data := await self.store.async_load():
@@ -168,12 +167,7 @@ class Schedule:
     def evaluate(self, trigger=None, *, reconnect=False, edited=False):
         """Observe all events, but only create work for a qualifying trigger."""
         if not self.started:
-            if edited:
-                self.startup_edit = trigger
             return
-        if self.startup_edit:
-            trigger, edited = self.startup_edit, True
-            self.startup_edit = None
         hub, s = self.hub, self.state
         now = dt_util.now()
         ts = now.timestamp()

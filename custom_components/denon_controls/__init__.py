@@ -25,7 +25,7 @@ async def async_setup(hass, config):
     if "frontend" in hass.config.components:
         from homeassistant.components.frontend import add_extra_js_url
 
-        add_extra_js_url(hass, ASSET + "?v=0.2.3")
+        add_extra_js_url(hass, ASSET + "?v=0.2.4")
     return True
 
 

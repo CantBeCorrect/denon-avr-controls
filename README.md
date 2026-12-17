@@ -9,6 +9,7 @@ Adjust the subwoofer for late-night TV, bring dialogue forward, and use your pho
 **X3800H is the reference model.** Tested in Home Assistant with simulated receiver traffic. Hardware coverage varies by receiver, firmware, sound mode, input format and speaker layout. Check each adjustment on your receiver before enabling a schedule.
 
 <p align="center">
+  <img src="docs/sound.png" width="32%" alt="Mobile Sound tab with playback, volume, mute and subwoofer controls">
   <img src="docs/remote.png" width="32%" alt="Mobile remote with a directional pad and separate bass and master volume rockers">
   <img src="docs/schedule.png" width="32%" alt="Independent day and night profile choices with weekday and weekend times">
 </p>
@@ -65,7 +66,9 @@ Refresh the browser after pairing. Replace `media_player.denon_avr` with your ma
 
 A view file replaces the whole view. To keep your existing layout, use the Manual card route above. If you see **No type provided**, check that you pasted a single object for that editor. A list beginning with `- type:` only belongs inside a `cards:` list. On older frontends without the shortcut card, use the [standard button fallback](docs/controls.md#navigation-fallback).
 
-The full view shows the remote beside the controls on wide screens. On a phone choose **Remote** in the tab strip. The compact card shows input, master volume, subwoofer trim and the scheduled profile. The compact card groups the level controls on the left and keeps mute separate on the right. Power stays on the full remote. Tap **VOL** to switch the −/+ buttons to **SUB**, then tap **SUB** to switch back. The highlighted reading shows which level you are adjusting. Master volume uses Denon’s absolute scale (for example, 47.5). Subwoofer trim stays in dB. Existing `layout: summary` cards get these controls automatically. Screenshots use example data.
+The full card puts the remote beside the settings on wide screens. On a phone, use **Sound** for input, volume, mute and bass, or choose **Remote** for the directional pad and Quick Select. Tap any collapsed sound or speaker group to open its settings.
+
+The compact card shows input, master volume, subwoofer trim and the scheduled profile. The compact card groups the level controls on the left and keeps mute separate on the right. Power stays on the full remote. Tap **VOL** to switch the −/+ buttons to **SUB**, then tap **SUB** to switch back. The highlighted reading shows which level you are adjusting. Master volume uses Denon’s absolute scale (for example, 47.5). Subwoofer trim stays in dB. Existing `layout: summary` cards get these controls automatically. Screenshots use example data.
 
 ## Try a night profile
 

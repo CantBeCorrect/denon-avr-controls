@@ -137,6 +137,42 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
         await self.restart(86400)
         self.assertEqual(self.commands, ["CVSW 47", "CVSW 44", "CVSW 44"])
 
+    async def test_transition_during_slow_ha_startup(self):
+        await self.settle()
+        self.advance(60)
+        self.hub.tick(self.now)
+        await self.settle()
+        self.assertEqual(self.commands, ["CVSW 44"])
+        self.advance(40)
+        self.hub.startup_complete(self.hass)
+        await self.settle()
+        self.assertEqual(self.commands, ["CVSW 44"])
+        self.link.register_callback.assert_called_once()
+
+    async def test_startup_catches_missed_tick_without_restarting_settle(self):
+        timer = self.hub.timer
+        self.advance(60)
+        self.hub.startup_complete(self.hass)
+        self.assertIs(self.hub.timer, timer)
+        self.assertFalse(timer.cancelled())
+        self.assertEqual(self.commands, [])
+        await self.settle()
+        self.assertEqual(self.commands, ["CVSW 44"])
+
+    async def test_denon_loads_after_ha_startup(self):
+        self.source.state = ConfigEntryState.SETUP_IN_PROGRESS
+        self.hub.bind()
+        self.advance(100)
+        self.hub.startup_complete(self.hass)
+        self.assertEqual(self.schedule.status, "Waiting for receiver")
+        self.assertIsNone(self.hub.timer)
+        self.assertEqual(self.commands, [])
+        self.source.state = ConfigEntryState.LOADED
+        self.hub.bind()
+        self.assertEqual(self.schedule.status, "Settling")
+        await self.settle()
+        self.assertEqual(self.commands, ["CVSW 44"])
+
     async def test_standby_cutoff(self):
         self.now = self.now.replace(hour=17)
         await self.settle()

@@ -116,14 +116,8 @@ class Controller:
         self.entry.async_on_unload(
             self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self.stopping)
         )
-        self.entry.async_on_unload(async_at_started(self.hass, self.started))
-
-    async def stopping(self, event):
-        self.close()
-        await self.schedule.flush()
-
-    @callback
-    def started(self, hass):
+        # The stock Denon entry owns the connection. Start observing it even
+        # while unrelated integrations are still working through setup.
         self.schedule.started = True
         self.entry.async_on_unload(self.source.async_on_state_change(self.bind))
         self.entry.async_on_unload(
@@ -134,6 +128,18 @@ class Controller:
         )
         self.was_on, self.current_source = self.active, self.player_source
         self.bind()
+        self.entry.async_on_unload(async_at_started(self.hass, self.startup_complete))
+
+    @callback
+    def startup_complete(self, hass):
+        # Recheck the clock and connection without resetting the settling
+        # timer, cancelling pending retries or forcing a profile application.
+        if self.schedule.started:
+            self.tick(dt_util.now())
+
+    async def stopping(self, event):
+        self.close()
+        await self.schedule.flush()
 
     @callback
     def bind(self):
