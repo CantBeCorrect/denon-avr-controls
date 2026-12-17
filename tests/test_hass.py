@@ -60,7 +60,6 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
                     },
                     hass,
                 )
-            await hass.async_start()
             self.addAsyncCleanup(hass.async_stop)
             source = ce.ConfigEntry(
                 version=1,
@@ -102,7 +101,10 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
             entry = result["result"]
             assert entry.state == ce.ConfigEntryState.LOADED, entry.state
             hub = entry.runtime_data
+            assert not hub.schedule.started
+            await hass.async_start()
             await hass.async_block_till_done()
+            assert hub.schedule.started
             ids = {
                 s.attributes["denon_control"]: s.entity_id
                 for s in hass.states.async_all()
@@ -122,6 +124,7 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
                 )
 
             assert value("scheduled") == "off"
+            assert value("schedule_status") == "Disabled"
             assert value("weekend_start") == "09:30:00"
             assert value("weekday_end") == "22:00:00"
             assert value("SW") == "unknown"
@@ -149,14 +152,35 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
             assert value("SW") == "unavailable"
             await call("scheduled", "turn_on")
             assert value("scheduled") == "on"
+            assert value("schedule_status") == "Waiting for receiver"
             count = len(receiver.sent)
             hass.states.async_set(PLAYER, "idle", {"source": "TV"})
             await asyncio.sleep(4.5)
             assert receiver.sent[count].endswith(
                 "CVSW%2050" if hub.period == "day_profile" else "CVSW%2044"
             )
+            assert value("schedule_status") == "Sent"
+            info = hass.states.get(ids["schedule_status"]).attributes
+            assert info["last_applied_profile"] == value("period")
+            assert info["last_applied"] and info["next_transition"]
+            await call("SW", "set_value", value=-3)
+            assert value("schedule_status") == "Manual override"
+            count = len(receiver.sent)
             assert await hass.config_entries.async_reload(entry.entry_id)
+            hub = entry.runtime_data
+            assert hub.timer
+            hub.timer.cancel()
+            hub.settled()
+            assert value("schedule_status") == "Manual override"
+            assert hub.schedule.task is None
+            assert len(receiver.sent) == count
+            checkpoint = (
+                Path(d) / ".storage" / f"denon_controls.{entry.entry_id}.schedule"
+            )
+            assert checkpoint.exists()
             assert value("weekday_start") == "08:30:00"
             assert len(receiver.callbacks) == 1
             assert await hass.config_entries.async_unload(entry.entry_id)
             assert not receiver.callbacks
+            await hass.config_entries.async_remove(entry.entry_id)
+            assert not checkpoint.exists()

@@ -7,12 +7,14 @@ from urllib.parse import quote
 
 from denonavr.exceptions import DenonAvrError
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
 )
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .catalog import (
@@ -29,6 +31,7 @@ from .catalog import (
     is_day,
     profile_changes,
 )
+from .schedule import Schedule
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,19 +51,22 @@ class Controller:
         self.timer = None
         self.tasks = set()
         self.live = False
-        self.last_period = self.period
+        self.schedule = Schedule(self)
         self.current_source = self.player_source
         self.was_on = self.active
 
     @property
     def active(self):
         state = self.hass.states.get(self.player)
-        return bool(state and state.state in ACTIVE)
+        return bool(
+            state and not state.attributes.get("restored") and state.state in ACTIVE
+        )
 
     @property
     def player_source(self):
         state = self.hass.states.get(self.player)
-        return state.attributes.get("source") if state else None
+        source = state.attributes.get("source") if state else None
+        return None if source in ("unknown", "unavailable") else source
 
     @property
     def ready(self):
@@ -87,6 +93,8 @@ class Controller:
             return self.entry.options.get(key, TIMES[key])
         if key == "period":
             return self.get(self.period)
+        if key == "schedule_status":
+            return self.schedule.status
         if key == "feedback":
             return (
                 "Standby"
@@ -101,8 +109,22 @@ class Controller:
             for fn in tuple(self.listeners[key]):
                 fn()
 
+    async def start(self):
+        await self.schedule.load()
+        self.entry.async_on_unload(self.schedule.flush)
+        self.entry.async_on_unload(self.close)
+        self.entry.async_on_unload(
+            self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self.stopping)
+        )
+        self.entry.async_on_unload(async_at_started(self.hass, self.started))
+
+    async def stopping(self, event):
+        self.close()
+        await self.schedule.flush()
+
     @callback
-    def start(self):
+    def started(self, hass):
+        self.schedule.started = True
         self.entry.async_on_unload(self.source.async_on_state_change(self.bind))
         self.entry.async_on_unload(
             async_track_state_change_event(self.hass, [self.player], self.state_event)
@@ -110,11 +132,13 @@ class Controller:
         self.entry.async_on_unload(
             async_track_time_change(self.hass, self.tick, second=0)
         )
-        self.entry.async_on_unload(self.close)
+        self.was_on, self.current_source = self.active, self.player_source
         self.bind()
 
     @callback
     def bind(self):
+        if not self.schedule.started:
+            return
         if self.link:
             self.link.unregister_callback("ALL", self.receive)
         self.link = (
@@ -124,11 +148,14 @@ class Controller:
         )
         if self.link:
             self.link.register_callback("ALL", self.receive)
+        reconnect = self.connected and not self.live and self.generation > 0
         self.live = self.connected
-        self.reset()
+        self.reset(reconnect=reconnect)
 
     @callback
     def close(self):
+        self.schedule.started = False
+        self.schedule.cancel()
         self.generation += 1
         if self.link:
             self.link.unregister_callback("ALL", self.receive)
@@ -140,13 +167,15 @@ class Controller:
 
     def launch(self, coro):
         task = self.entry.async_create_background_task(
-            self.hass, coro, "Denon controls sync"
+            self.hass, coro, "Denon controls sync", eager_start=False
         )
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
+        return task
 
     @callback
-    def reset(self):
+    def reset(self, *, reconnect=False):
+        self.schedule.cancel()
         self.generation += 1
         self.values.clear()
         self.pending.clear()
@@ -157,31 +186,36 @@ class Controller:
         if self.ready:
             self.timer = self.hass.loop.call_later(4, self.settled)
 
+        self.schedule.evaluate(reconnect=reconnect)
+
     @callback
     def settled(self):
         self.timer = None
-        self.launch(self.sync(True))
+        self.schedule.evaluate()
+        if self.connected:
+            self.launch(self.sync())
 
     @callback
     def state_event(self, event):
-        if (self.active, self.player_source) != (self.was_on, self.current_source):
-            self.was_on, self.current_source = self.active, self.player_source
+        active, source = self.active, self.player_source
+        if active != self.was_on or (active and source != self.current_source):
+            self.was_on, self.current_source = active, source
             self.reset()
+        elif not active:
+            # Unavailable -> off is significant even though neither is active.
+            self.schedule.evaluate()
 
     @callback
     def tick(self, now):
+        reconnect = self.connected and not self.live
         if self.live != self.connected:
             self.live = self.connected
             self.values.clear()
             self.pending.clear()
             self.signal()
-            if self.live and self.ready:
-                self.launch(self.sync(False))
-        if self.period != self.last_period:
-            self.last_period = self.period
-            self.signal("period")
-            if self.ready and not self.timer and self.get("scheduled"):
-                self.launch(self.sync(True))
+        self.schedule.evaluate(reconnect=reconnect)
+        if reconnect and self.ready and not self.timer:
+            self.launch(self.sync())
 
     @callback
     def receive(self, zone, event, parameter):
@@ -190,44 +224,54 @@ class Controller:
         pair = decode(event + parameter)
         if pair:
             key, value = pair
+            previous = None if key in self.pending else self.values.get(key)
+            self.schedule.receive(key, value, previous)
             self.values[key] = value
             self.pending.discard(key)
             self.signal(key)
 
-    async def sync(self, apply):
+    async def sync(self):
         try:
-            if apply and self.get("scheduled"):
-                await self.apply_profile(self.get(self.period), automatic=True)
             await self.refresh()
         except HomeAssistantError as err:
             _LOGGER.warning("Denon sync failed for %s: %s", self.player, err)
 
+    async def query(self, query, generation):
+        self.check(generation)
+        if not self.connected:
+            raise HomeAssistantError("Telnet feedback unavailable")
+        try:
+            await self.link.async_send_telnet_commands(query)
+        except (DenonAvrError, TimeoutError, OSError) as err:
+            raise HomeAssistantError("Denon status request failed") from err
+
     async def refresh(self):
         generation = self.generation
         for query in QUERIES:
-            if not self.ready or not self.connected or generation != self.generation:
-                return
-            try:
-                await self.link.async_send_telnet_commands(query)
-            except DenonAvrError as err:
-                raise HomeAssistantError("Denon status request failed") from err
+            async with self.lock:
+                if (
+                    not self.ready
+                    or not self.connected
+                    or generation != self.generation
+                ):
+                    return
+                await self.query(query, generation)
             await asyncio.sleep(0.075)
 
     async def configure(self, key, value):
         if key in SETTINGS and value not in SETTINGS[key].options:
             raise ValueError(key)
+        if self.get(key) == value:
+            return
         self.hass.config_entries.async_update_entry(
             self.entry, options={**self.entry.options, key: value}
         )
-        self.last_period = self.period
         self.signal(key, "period")
-        if (
-            key in (*TIMES, "scheduled", "day_profile", "night_profile")
-            and self.get("scheduled")
-            and self.ready
-            and not self.timer
-        ):
-            await self.apply_profile(self.get(self.period), automatic=True)
+        if key in (*TIMES, "scheduled", "day_profile", "night_profile"):
+            trigger = "Schedule edited"
+            if key == "scheduled":
+                trigger = "Schedule enabled" if value else "Schedule disabled"
+            self.schedule.evaluate(trigger, edited=True)
 
     def check(self, generation):
         if not self.ready or generation != self.generation:
@@ -256,19 +300,17 @@ class Controller:
 
     async def set_value(self, key, value):
         cmd = encode(key, value)
+        self.schedule.manual(key)
         generation = self.generation
         async with self.lock:
             await self.send(cmd, generation, key, value)
 
-    async def apply_profile(self, name, automatic=False):
+    async def apply_profile(self, name):
+        self.schedule.manual()
         generation = self.generation
         async with self.lock:
             self.check(generation)
             for key, value in profile_changes(name, self.entry.options):
-                if automatic and (
-                    not self.get("scheduled") or self.get(self.period) != name
-                ):
-                    return
                 await self.send(encode(key, value), generation, key, value)
 
     async def press(self, key):
@@ -280,7 +322,10 @@ class Controller:
             await self.refresh()
             return
         if key == "apply_schedule":
-            await self.apply_profile(self.get(self.period))
+            if self.get("scheduled"):
+                self.schedule.evaluate("Apply now")
+            else:
+                await self.apply_profile(self.get(self.period))
             return
         if key.startswith("apply_"):
             await self.apply_profile(PROFILES[int(key[-1])])
@@ -296,8 +341,12 @@ class Controller:
         }.get(key)
         if key in STEPS:
             changed = "SW" if key.startswith("bass") else "C"
+        if changed:
+            self.schedule.manual(changed)
+        elif key.startswith("quick_"):
+            self.schedule.manual()
         generation = self.generation
         async with self.lock:
             await self.send(cmd, generation, changed)
         if key.startswith("quick_") and self.ready and self.connected:
-            self.launch(self.sync(False))
+            self.launch(self.sync())

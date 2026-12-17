@@ -80,6 +80,19 @@ header{padding:21px 24px;background:linear-gradient(112deg,#282b30,#1b2028);bord
 .topline small{color:var(--orange)}.readouts{display:grid;grid-template-columns:repeat(4,1fr);margin-top:20px;gap:12px}
 .readouts div{min-width:0}.readouts strong{font-weight:550;display:block;font-size:20px;font-variant-numeric:tabular-nums;letter-spacing:-.4px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .summary header{border:0}.summary .readouts strong{font-size:17px}
+.basic{display:grid;grid-template-columns:3.6fr 1fr;gap:18px;margin-top:16px}
+.basic button{min-height:46px;font-size:13px;gap:6px}
+.basic .adjust{display:grid;grid-template-columns:1.2fr 1fr 1fr}
+.adjust button{border-radius:0}
+.adjust .target,.basic .muted{color:var(--orange);background:#493429;border-color:#895b39}
+.adjust .target{border-radius:12px 0 0 12px;letter-spacing:.6px;font-weight:650;padding:4px;gap:4px}
+.adjust button+button{border-left:0}
+.adjust button:last-child{border-radius:0 12px 12px 0}
+.adjust button:focus-visible{z-index:1}
+.readouts .selected small,.readouts .selected strong{color:var(--orange)}
+@container (max-width:619px){.basic span{display:none}.basic{gap:14px}.adjust button:not(.target) ha-icon{--mdc-icon-size:23px}}
+@container (min-width:620px){.basic .adjust{grid-template-columns:repeat(3,1fr)}}
+@container (max-width:305px){.summary header{padding-inline:10px}.basic{gap:12px}.basic .target{font-size:12px}}
 main{display:grid;grid-template-columns:295px minmax(0,1fr);gap:26px;align-items:start;padding:22px}
 aside{min-width:0;align-self:start;position:sticky;top:10px}
 .remote{max-width:302px;margin:auto;border-radius:38px 38px 44px 44px;border:1px solid #525964;padding:23px;background:linear-gradient(110deg,#3b424c 0%,#242932 28%,#20242c 74%,#323843);box-shadow:inset 1px 2px 3px #ffffff18,inset -2px -3px 4px #0005,0 12px 24px #080a0c4d}
@@ -107,6 +120,9 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex;width:var(--mdc-icon-size);heig
 article{min-width:0}.tabs{display:flex;gap:4px;flex-wrap:wrap;background:#101419;border-radius:13px;padding:4px}.tabs button{background:transparent;flex:1;padding:8px 7px;font-size:13px;border:0;color:var(--soft);min-height:38px}
 .tabs button[aria-pressed=true],button.accent{background:#493429;color:#ffbe8e}.tabs [data-page=Remote]{display:none}
 .profiles{margin-top:16px}
+.schedule-status{display:grid;grid-template-columns:1fr minmax(0,1.35fr);gap:7px 12px;margin:12px 0 0;font-size:13px;font-variant-numeric:tabular-nums}
+.schedule-status dt{color:var(--soft)}.schedule-status dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.schedule-status dd:first-of-type{font-weight:600;color:var(--orange)}.schedule-status dd.verified{color:#75e3b2}
 section{margin-top:14px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);min-width:0}
 h3{margin:0 0 8px;font-size:16px;letter-spacing:-.15px;font-weight:600}
 label{border-top:1px solid var(--line);padding:8px 0;min-height:52px;color:#d9dfe6}
@@ -151,12 +167,13 @@ p{font-size:13px;color:var(--soft);margin:13px 0;line-height:1.55}.hint,[role=al
     setConfig(config) {
       if (!config.entity?.startsWith("media_player."))
         throw Error("Choose the Denon main zone in entity.");
+      if (config.entity !== this.config?.entity) this.adjustSub = false;
       this.config = config;
       this.previous = null;
       if (this._hass) this.hass = this._hass;
     }
     getCardSize() {
-      return this.config?.layout === "summary" ? 2 : 12;
+      return this.config?.layout === "summary" ? 4 : 12;
     }
     set hass(hass) {
       this._hass = hass;
@@ -192,6 +209,7 @@ p{font-size:13px;color:var(--soft);margin:13px 0;line-height:1.55}.hint,[role=al
         : `${esc(v)}${unit}${this.entities[k].attributes.unconfirmed ? "*" : ""}`;
     }
     disabled(k) {
+      if ((k === "bass_up" || k === "bass_down") && !this.on) return true;
       if (k.startsWith("av:"))
         return (
           !this.player ||
@@ -227,6 +245,12 @@ p{font-size:13px;color:var(--soft);margin:13px 0;line-height:1.55}.hint,[role=al
     clickKey(e) {
       const b = e.target.closest?.("button");
       if (!b || b.disabled) return;
+      if (b.classList.contains("target")) {
+        this.adjustSub = !this.adjustSub;
+        this.render(true);
+        this.shadowRoot.querySelector(".target").focus({ preventScroll: true });
+        return;
+      }
       if (b.dataset.page) {
         this.page = b.dataset.page;
         this.render(true);
@@ -318,11 +342,31 @@ p{font-size:13px;color:var(--soft);margin:13px 0;line-height:1.55}.hint,[role=al
         sleep = k === "sleep";
       return `<label><span>${esc(label)}${this.entities[k]?.attributes.unconfirmed ? " *" : ""}</span><input aria-label="${esc(label)}" data-key="${k}" ${time ? 'type="time" step="60"' : `type="number" min="${sleep ? 0 : -12}" max="${sleep ? 119 : 12}" step="${sleep ? 1 : 0.5}"`} ${this.disabled(k) ? "disabled" : ""} placeholder="—" value="${absent(v) ? "" : esc(time ? v.slice(0, 5) : v)}"></label>`;
     }
+    basicControls() {
+      const b = this.button.bind(this);
+      const muted = this.on && this.player.attributes.is_volume_muted;
+      const sub = this.adjustSub;
+      const change = sub ? "Switch to master volume" : "Switch to subwoofer level";
+      const available = !this.disabled("bass_down") && !this.disabled("bass_up");
+      return `<div class="basic" role="group" aria-label="Receiver controls">
+        <div class="adjust" role="group" aria-label="${sub ? "Subwoofer level" : "Master volume"}">
+          <button type="button" class="target" aria-label="${change}" title="${change}" ${!this.on || (!sub && !available) ? "disabled" : ""}>
+            ${icon("swap-horizontal")}${sub ? "SUB" : "VOL"}
+          </button>
+          ${sub ? b("bass_down", "Less bass", "minus") : b("av:volume_down", "Volume down", "minus")}
+          ${sub ? b("bass_up", "More bass", "plus") : b("av:volume_up", "Volume up", "plus")}
+        </div>
+        ${b("av:mute", muted ? "Unmute" : "Mute", muted ? "volume-off" : "volume-mute", muted ? "muted" : "")}
+      </div>`;
+    }
     header() {
       const a = this.player.attributes;
+      const summary = this.config.layout === "summary";
+      const selected = summary && this.on && (this.adjustSub ? "Subwoofer" : "Volume");
+      // The Denon integration exposes absolute receiver level divided by 100.
       const volume =
-        typeof a.volume_level === "number"
-          ? `${+(a.volume_level * 100 - 80).toFixed(1)} dB`
+        Number.isFinite(a.volume_level)
+          ? +(a.volume_level * 100).toFixed(1)
           : "—";
       return `<header><div class="topline"><b><i class="led ${this.on ? "lit" : ""}"></i>${esc(this.config.title || a.friendly_name || "Denon AVR")}</b><small>${clean(this.state("feedback"))}</small></div>
         <div class="readouts">${[
@@ -335,9 +379,9 @@ p{font-size:13px;color:var(--soft);margin:13px 0;line-height:1.55}.hint,[role=al
           ],
         ]
           .map(
-            ([n, v]) => `<div><small>${n}</small><strong>${v}</strong></div>`,
+            ([n, v]) => `<div class="${n === selected ? "selected" : ""}"><small>${n}</small><strong>${v}</strong></div>`,
           )
-          .join("")}</div></header>`;
+          .join("")}</div>${summary ? this.basicControls() : ""}</header>`;
     }
     remote() {
       const b = this.button.bind(this),
@@ -354,6 +398,37 @@ p{font-size:13px;color:var(--soft);margin:13px 0;line-height:1.55}.hint,[role=al
           <div>${b("av:volume_up", "Volume up", "plus", "solo")}<small>Vol</small>${b("av:volume_down", "Volume down", "minus", "solo")}</div></div>
         <div class="remote-bottom">${b("center_down", "Center −")}${b("center_up", "Center +")}</div>
       </div></aside>`;
+    }
+    scheduleStatus() {
+      const status = this.state("schedule_status");
+      if (absent(status)) return "<p>Schedule status unavailable</p>";
+      const a = this.entities.schedule_status.attributes;
+      const feedback = this.state("feedback");
+      const connection = { Live: "Live (Telnet)", "Send only": "Send only (HTTP)" };
+      const format = new Intl.DateTimeFormat(this._hass.language, {
+        timeZone: this._hass.config?.time_zone,
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+        second: "2-digit",
+      });
+      const time = (stamp) => stamp && format.format(new Date(stamp));
+      const rows = [
+        ["Schedule status", status],
+        ["Receiver feedback", connection[feedback] || feedback],
+        ["Profile due", this.state("period")],
+        ["Last trigger", a.last_trigger],
+        ["Last applied", a.last_applied && `${a.last_applied_profile} · ${time(a.last_applied)}`],
+        ["Manual adjustment", time(a.last_manual_adjustment)],
+        ["Confirmed settings", a.total ? `${a.confirmed.length} / ${a.total}` : null],
+        ["Outstanding", a.outstanding?.map((k) => channels[k] || choiceLabels[k] || k).join(", ")],
+        ["Next retry", time(a.next_retry)],
+        ["Next transition", time(a.next_transition)],
+        ["Last error", a.last_error],
+      ];
+      return `<dl class="schedule-status">${rows
+        .filter(([, v]) => v)
+        .map(([label, v]) =>
+          `<dt>${label}</dt><dd class="${v === "Verified" ? "verified" : ""}">${clean(v)}</dd>`,
+        ).join("")}</dl>`;
     }
     panel() {
       const b = this.button.bind(this),
@@ -383,7 +458,8 @@ p{font-size:13px;color:var(--soft);margin:13px 0;line-height:1.55}.hint,[role=al
               ) + b("apply_schedule", "Apply now", "clock-check-outline"),
             ) + selects("day_profile night_profile"),
           ) +
-          `<div class="pair">${["weekday", "weekend"].map((k, i) => group(i ? "Weekend" : "Weekdays", this.input(k + "_start", "Day starts", true) + this.input(k + "_end", "Night starts", true))).join("")}</div><p>Uses Home Assistant local time. While enabled, power, source and time changes reapply the matching profile. Manual adjustments last until the next trigger. Equal times mean night all day.</p>`
+          group("Schedule activity", this.scheduleStatus()) +
+          `<div class="pair">${["weekday", "weekend"].map((k, i) => group(i ? "Weekend" : "Weekdays", this.input(k + "_start", "Day starts", true) + this.input(k + "_end", "Night starts", true))).join("")}</div><p>Uses Home Assistant local time. Restarts and standby under 60 seconds preserve manual changes unless a transition was missed. Input changes, longer standby and schedule edits reapply the due profile. Equal times mean night all day.</p>`
         );
       if (this.page === "Profiles") {
         const p = this.profile;
@@ -456,7 +532,9 @@ p{font-size:13px;color:var(--soft);margin:13px 0;line-height:1.55}.hint,[role=al
       );
       const hint =
         this.on && (pending || this.state("feedback") === "Send only")
-          ? '<p class="hint">* Sent, awaiting receiver confirmation. Enable Telnet in the Denon AVR integration for live values.</p>'
+          ? this.state("feedback") === "Live"
+            ? '<p class="hint">* Awaiting receiver confirmation.</p>'
+            : '<p class="hint">* Sent without confirmation. Enable Telnet in the Denon AVR integration for live values.</p>'
           : "";
       this.shadowRoot.innerHTML = `<style>${styles}</style><ha-card class="${summary ? "summary" : ""}">${this.header()}<div role="alert"></div>${hint}${
         summary
